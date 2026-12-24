@@ -2,7 +2,7 @@
 
 A local [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) server for [FamilySearch](https://www.familysearch.org). Gives AI assistants access to your Family Tree (people, pedigrees, sources, memories, notes, change history, and how you're related to anyone), FamilySearch's research aids (record hints and data-quality checks), and its historical records (indexed records, full-text document search, record collections, and the library catalog).
 
-> This is a personal fork of [JonathanReiss15/familysearch-mcp](https://github.com/JonathanReiss15/familysearch-mcp). It has no support promise. The expanded tool set is the work of [de6eling](https://github.com/de6eling) ([PR 3](https://github.com/JonathanReiss15/familysearch-mcp/pull/3)).
+> This is a personal fork of [JonathanReiss15/familysearch-mcp](https://github.com/JonathanReiss15/familysearch-mcp). It has no support promise. The expanded tool set is the work of [de6eling](https://github.com/de6eling) ([PR 3](https://github.com/JonathanReiss15/familysearch-mcp/pull/3)), and the image tools are the work of [dmatviichuk](https://github.com/dmatviichuk) ([PR 4](https://github.com/JonathanReiss15/familysearch-mcp/pull/4)).
 
 ## Features
 
@@ -12,6 +12,7 @@ A local [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) server 
 - **Research aids** — FamilySearch's record hints and data-quality issues (date conflicts, name mismatches, untagged facts)
 - **Historical records** — indexed record search with spouse/parent/residence matching and paging, full-text search of handwritten documents, collection finder, and library catalog search
 - **Standardization** — match place names and interpret genealogical dates ("abt 1869") the way FamilySearch does
+- **Record images** — list a digitized film's images, view them, and save them as full-resolution JPGs
 - **Browser session auth** — log in once with Brave; no FamilySearch API key required
 
 ## How it works
@@ -226,8 +227,20 @@ The full cookie string is required — bot protection cookies like `reese84` and
 | `search-catalog` | Search the FamilySearch Library catalog |
 | `standardize-place` | Match a place name to FamilySearch's standard places |
 | `standardize-date` | Interpret a genealogical date into standard form |
+| `get-film-images` | List a digitized film's images (DGS / image group number): catalog titles and image ARKs in viewer order |
+| `view-image` | Return one image inline (scaled, default 1600 px wide) for reading or transcription; no file is saved |
+| `download-image` | Save one image as a full-resolution JPG |
+| `download-film-images` | Save a range of a film's images (up to 200 per call, with a pause between requests; files already saved are skipped) |
 
 Tools that take a `personId` marked optional default to your own tree person.
+
+### Record images
+
+Images are addressed by their ARK (`3:1:XXXX-XXXX-XXXX-X`, or the viewer URL `https://www.familysearch.org/ark:/61903/3:1:…`) or by film plus image number. The image number is the 1-based "Image N of M" the viewer shows; a `/search/film/…?i=11` URL is image 12.
+
+Files are named `<DGS>_<image number>.jpg` and saved to `outputDir`, or by default to `$FAMILYSEARCH_DOWNLOAD_DIR/<DGS>/` (falling back to `~/Downloads/familysearch/<DGS>/`).
+
+FamilySearch marks many images view-only (`allowDownload=false`): the site shows them but disables Download. The download tools refuse such images and point to `view-image`. Images your account may not view are never fetched.
 
 ### Example prompts
 
