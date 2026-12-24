@@ -335,6 +335,23 @@ server.tool(
 );
 
 server.tool(
+  'get-research-suggestions',
+  "Scan a pedigree for research opportunities: ancestors (and the root person's children) with pending record hints (RECORD_HINTS) or FamilySearch suggestions such as NO_SOURCES_ATTACHED, MISSING_VITAL_EVENT_YEAR or POSSIBLE_CHILD_GAP_AT_END. Open hints with get-record-hints.",
+  {
+    personId: personIdParam,
+    generations: z.number().optional().describe('Number of ancestor generations (default: 4, max: 8)'),
+  },
+  async ({ personId, generations = 4 }: { personId?: string; generations?: number }) =>
+    authed('fetching research suggestions', async () => {
+      const id = await resolvePersonId(personId);
+      const lines = await sessionClient.getResearchSuggestions(id, generations);
+      return lines.length
+        ? `Research suggestions around ${id}:\n\n${lines.join('\n')}`
+        : 'No record hints or research suggestions found.';
+    }),
+);
+
+server.tool(
   'get-record-hints',
   "FamilySearch's suggested historical records that may match a Family Tree person (open with get-record)",
   { personId: z.string().describe('Family Tree person ID') },
@@ -399,21 +416,31 @@ server.tool(
   {
     givenName: z.string().optional().describe('Given name'),
     surname: z.string().optional().describe('Surname/last name'),
+    exactSurname: z.boolean().optional().describe('Match the surname exactly (no spelling variants)'),
+    gender: z.enum(['MALE', 'FEMALE']).optional().describe('Gender'),
     birthDate: z.string().optional().describe('Birth year or date'),
+    birthYearFrom: z.string().optional().describe('Birth year range start (YYYY)'),
+    birthYearTo: z.string().optional().describe('Birth year range end (YYYY)'),
     birthPlace: z.string().optional().describe('Birth place'),
     deathDate: z.string().optional().describe('Death year or date'),
+    deathYearFrom: z.string().optional().describe('Death year range start (YYYY)'),
+    deathYearTo: z.string().optional().describe('Death year range end (YYYY)'),
     deathPlace: z.string().optional().describe('Death place'),
     marriageDate: z.string().optional().describe('Marriage year or date'),
+    marriageYearFrom: z.string().optional().describe('Marriage year range start (YYYY)'),
+    marriageYearTo: z.string().optional().describe('Marriage year range end (YYYY)'),
     marriagePlace: z.string().optional().describe('Marriage place'),
     residencePlace: z.string().optional().describe('Any place the person lived'),
+    anyPlace: z.string().optional().describe('Any place on the record'),
     spouseGivenName: z.string().optional().describe("Spouse's given name"),
     spouseSurname: z.string().optional().describe("Spouse's surname"),
     fatherGivenName: z.string().optional().describe("Father's given name"),
     fatherSurname: z.string().optional().describe("Father's surname"),
     motherGivenName: z.string().optional().describe("Mother's given name"),
     motherSurname: z.string().optional().describe("Mother's surname"),
+    recordCountry: z.string().optional().describe('Only records from this country, e.g. Hungary'),
     collectionId: z.string().optional().describe('Restrict to one collection (find IDs with search-collections)'),
-    limit: z.number().optional().describe('Maximum number of results (default: 10)'),
+    limit: z.number().optional().describe('Maximum number of results (default: 10, max: 100)'),
     offset: z.number().optional().describe('Results to skip, for paging (default: 0)'),
   },
   async (params: Parameters<typeof sessionClient.searchRecords>[0]) =>
@@ -425,9 +452,15 @@ server.tool(
 
       const offset = params.offset || 0;
       const resultsText = records
-        .map(
-          (record, index) =>
-            `${offset + index + 1}. ${record.name} (${record.id})\n   Record: ${record.record}\n   Gender: ${record.gender}\n   Birth: ${record.birth}\n   Death: ${record.death}\n   Collection: ${record.collection}`,
+        .map((record, index) =>
+          [
+            `${offset + index + 1}. ${record.name} (${record.id})`,
+            `   Record: ${record.record}`,
+            `   Gender: ${record.gender}`,
+            ...record.facts.map((fact) => `   ${fact}`),
+            ...(record.relatives.length ? [`   ${record.relatives.join('; ')}`] : []),
+            `   Collection: ${record.collection}`,
+          ].join('\n'),
         )
         .join('\n\n');
       return `Showing ${offset + 1}–${offset + records.length} of ${total.toLocaleString()} records:\n\n${resultsText}`;

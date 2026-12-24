@@ -2,7 +2,7 @@
 
 A local [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) server for [FamilySearch](https://www.familysearch.org). Gives AI assistants access to your Family Tree (people, pedigrees, sources, memories, notes, change history, and how you're related to anyone), FamilySearch's research aids (record hints and data-quality checks), and its historical records (indexed records, full-text document search, record collections, and the library catalog).
 
-> This is a personal fork of [JonathanReiss15/familysearch-mcp](https://github.com/JonathanReiss15/familysearch-mcp). It has no support promise. The expanded tool set is the work of [de6eling](https://github.com/de6eling) ([PR 3](https://github.com/JonathanReiss15/familysearch-mcp/pull/3)), and the image tools are the work of [dmatviichuk](https://github.com/dmatviichuk) ([PR 4](https://github.com/JonathanReiss15/familysearch-mcp/pull/4)).
+> This is a personal fork of [JonathanReiss15/familysearch-mcp](https://github.com/JonathanReiss15/familysearch-mcp). It has no support promise. The expanded tool set is the work of [de6eling](https://github.com/de6eling) ([PR 3](https://github.com/JonathanReiss15/familysearch-mcp/pull/3)). The research suggestions and the extended record search come from [twonky4](https://github.com/twonky4) ([PR 1](https://github.com/JonathanReiss15/familysearch-mcp/pull/1)), and the image tools are the work of [dmatviichuk](https://github.com/dmatviichuk) ([PR 4](https://github.com/JonathanReiss15/familysearch-mcp/pull/4)).
 
 ## Features
 
@@ -220,8 +220,9 @@ The full cookie string is required — bot protection cookies like `reese84` and
 | `get-notes` | Research notes on a person |
 | `get-change-history` | Who changed a person, when, and why |
 | `get-record-hints` | FamilySearch's suggested matching records |
+| `get-research-suggestions` | Scan a pedigree for ancestors with pending record hints or missing data |
 | `get-data-quality` | Quality scores and specific issues (conflicts, missing sources) |
-| `search-records` | Search indexed historical records (names, dates, places, spouse, parents, collection; paged) |
+| `search-records` | Search indexed historical records (names, year ranges, places, spouse, parents, country, collection; paged). Results show all facts and close relatives |
 | `search-fulltext` | Search the text of handwritten documents (wills, deeds); quote phrases for exact match |
 | `search-collections` | Find record collections by keyword and/or year covered |
 | `search-catalog` | Search the FamilySearch Library catalog |

@@ -1,4 +1,4 @@
-import type { GxAtomFeed, GxDocument } from './gedcomx.js';
+import { formatFact, preferredName, type GxAtomFeed, type GxDocument, type GxPerson, type GxRelationship } from './gedcomx.js';
 
 const BASE_URL = 'https://www.familysearch.org';
 
@@ -35,16 +35,8 @@ interface SearchEntry {
     gedcomx?: {
       description?: string;
       sourceDescriptions?: Array<{ resourceType?: string; titles?: Array<{ value?: string }> }>;
-      persons?: Array<{
-        id?: string;
-        gender?: { type?: string };
-        names?: Array<{ nameForms?: Array<{ fullText?: string }> }>;
-        facts?: Array<{
-          type?: string;
-          date?: { original?: string };
-          place?: { original?: string };
-        }>;
-      }>;
+      persons?: GxPerson[];
+      relationships?: GxRelationship[];
     };
   };
 }
@@ -326,6 +318,42 @@ export class FamilySearchSessionClient {
     return { description: data.relationshipDescription || '', steps };
   }
 
+  /** People and couples in the pedigree with pending record hints or research suggestions. */
+  async getResearchSuggestions(personId: string, generations: number): Promise<string[]> {
+    const data = await this.request<{ ancestors?: PedigreeCouple[][]; children?: PedigreeCouple[] }>(
+      `/service/tree/tree-data/r9/portrait-pedigree/${personId}`,
+      {
+        numGenerations: clamp(generations, 1, 8),
+        treeId: 'PRIVATE',
+        includePhotos: false,
+        includeTempleRollupStatus: false,
+        includeRecordHints: true,
+        includeSpouseAncestry: false,
+      },
+    );
+
+    const people = new Map<string, PedigreePerson>();
+    const coupleLines: string[] = [];
+    for (const couple of [...(data.ancestors || []).flat(), ...(data.children || [])]) {
+      for (const person of [couple.parent1, couple.parent2]) {
+        if (person?.id && !people.has(person.id)) people.set(person.id, person);
+      }
+      const names = suggestionNames(couple);
+      if (names.length) {
+        coupleLines.push(`- Couple ${couple.parent1?.name || '?'} & ${couple.parent2?.name || '?'}: ${names.join(', ')}`);
+      }
+    }
+
+    const personLines: string[] = [];
+    for (const person of people.values()) {
+      const flags = [...(person.hasRecordHints ? ['RECORD_HINTS'] : []), ...suggestionNames(person)];
+      if (flags.length) {
+        personLines.push(`- ${person.name || 'Unknown'} (${person.lifespan || '?'}) [${person.id}]: ${flags.join(', ')}`);
+      }
+    }
+    return [...personLines, ...coupleLines];
+  }
+
   async getRecordHints(personId: string) {
     const data = await this.request<{
       matches?: Array<{
@@ -367,53 +395,73 @@ export class FamilySearchSessionClient {
   async searchRecords(params: {
     givenName?: string;
     surname?: string;
+    exactSurname?: boolean;
+    gender?: 'MALE' | 'FEMALE';
     birthDate?: string;
+    birthYearFrom?: string;
+    birthYearTo?: string;
     birthPlace?: string;
     deathDate?: string;
+    deathYearFrom?: string;
+    deathYearTo?: string;
     deathPlace?: string;
     marriageDate?: string;
+    marriageYearFrom?: string;
+    marriageYearTo?: string;
     marriagePlace?: string;
     residencePlace?: string;
+    anyPlace?: string;
     spouseGivenName?: string;
     spouseSurname?: string;
     fatherGivenName?: string;
     fatherSurname?: string;
     motherGivenName?: string;
     motherSurname?: string;
+    recordCountry?: string;
     collectionId?: string;
     limit?: number;
     offset?: number;
   }) {
     const query: Record<string, string | number> = {
-      count: params.limit || 10,
+      count: Math.min(params.limit || 10, 100),
       offset: params.offset || 0,
       'm.defaultFacets': 'on',
       'm.facetNestCollectionInCategory': 'on',
       'm.queryRequireDefault': 'on',
     };
 
-    const mapping: Array<[keyof typeof params, string]> = [
+    const mapping: Array<[Exclude<keyof typeof params, 'exactSurname'>, string]> = [
       ['givenName', 'q.givenName'],
       ['surname', 'q.surname'],
       ['birthDate', 'q.birthLikeDate.from'],
+      ['birthYearFrom', 'q.birthLikeDate.from'],
+      ['birthYearTo', 'q.birthLikeDate.to'],
       ['birthPlace', 'q.birthLikePlace'],
       ['deathDate', 'q.deathLikeDate.from'],
+      ['deathYearFrom', 'q.deathLikeDate.from'],
+      ['deathYearTo', 'q.deathLikeDate.to'],
       ['deathPlace', 'q.deathLikePlace'],
       ['marriageDate', 'q.marriageLikeDate.from'],
+      ['marriageYearFrom', 'q.marriageLikeDate.from'],
+      ['marriageYearTo', 'q.marriageLikeDate.to'],
       ['marriagePlace', 'q.marriageLikePlace'],
       ['residencePlace', 'q.residencePlace'],
+      ['anyPlace', 'q.anyPlace'],
       ['spouseGivenName', 'q.spouseGivenName'],
       ['spouseSurname', 'q.spouseSurname'],
       ['fatherGivenName', 'q.fatherGivenName'],
       ['fatherSurname', 'q.fatherSurname'],
       ['motherGivenName', 'q.motherGivenName'],
       ['motherSurname', 'q.motherSurname'],
+      ['recordCountry', 'f.recordCountry'],
       ['collectionId', 'f.collectionId'],
     ];
     for (const [param, key] of mapping) {
       const value = params[param];
       if (value !== undefined && value !== '') query[key] = value;
     }
+    if (params.exactSurname) query['q.surname.exact'] = 'on';
+    if (params.gender) query['q.sex'] = params.gender === 'MALE' ? 'Male' : 'Female';
 
     const data = await this.request<{ results?: number; entries?: SearchEntry[] }>(
       '/service/search/hr/v2/personas',
@@ -432,8 +480,8 @@ export class FamilySearchSessionClient {
         id: record.id || 'Unknown',
         name: person?.names?.[0]?.nameForms?.[0]?.fullText || record.title || 'Unknown',
         gender: person?.gender?.type?.replace('http://gedcomx.org/', '') || 'Unknown',
-        birth: summarizeFact(person?.facts?.find((fact) => fact.type === 'http://gedcomx.org/Birth')),
-        death: summarizeFact(person?.facts?.find((fact) => fact.type === 'http://gedcomx.org/Death')),
+        facts: (person?.facts || []).map(formatFact),
+        relatives: person ? describeRelatives(person, gedcomx?.persons, gedcomx?.relationships) : [],
         record: title('Record') || 'Unknown record',
         collection: title('Collection') || 'Unknown collection',
       };
@@ -805,6 +853,25 @@ export function parseImageRights(rights?: string[]): ImageRights | undefined {
   };
 }
 
+interface SuggestionHolder {
+  suggestions?: {
+    researchSuggestionList?: Array<{ type?: { name?: string } }> | null;
+    dataQualityList?: Array<{ type?: { name?: string } }> | null;
+  };
+}
+
+interface PedigreePerson extends SuggestionHolder {
+  id?: string;
+  name?: string;
+  lifespan?: string;
+  hasRecordHints?: boolean;
+}
+
+interface PedigreeCouple extends SuggestionHolder {
+  parent1?: PedigreePerson;
+  parent2?: PedigreePerson;
+}
+
 interface RelationshipPathStep {
   indexInPath?: number;
   person?: {
@@ -835,6 +902,28 @@ export interface CollectionSummary {
   startYear?: number;
   endYear?: number;
   region: string;
+}
+
+function suggestionNames(holder: SuggestionHolder): string[] {
+  return [...(holder.suggestions?.researchSuggestionList || []), ...(holder.suggestions?.dataQualityList || [])]
+    .map((suggestion) => suggestion.type?.name)
+    .filter((name): name is string => Boolean(name));
+}
+
+/** "Spouse: …", "Parent: …" and "Child: …" for everyone directly related to a person on a record. */
+function describeRelatives(person: GxPerson, persons: GxPerson[] = [], relationships: GxRelationship[] = []): string[] {
+  const refId = (ref?: { resource?: string; resourceId?: string }) =>
+    ref?.resourceId || ref?.resource?.replace(/^.*#/, '') || '';
+  return relationships.flatMap((relationship) => {
+    const ids = [refId(relationship.person1), refId(relationship.person2)];
+    const self = ids.indexOf(person.id || '');
+    const other = self >= 0 ? persons.find((p) => p.id === ids[1 - self]) : undefined;
+    if (!other) return [];
+    let role = 'Related';
+    if (relationship.type?.endsWith('Couple')) role = 'Spouse';
+    if (relationship.type?.endsWith('ParentChild')) role = self === 1 ? 'Parent' : 'Child';
+    return [`${role}: ${preferredName(other)}`];
+  });
 }
 
 function clamp(value: number, min: number, max: number): number {
