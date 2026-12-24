@@ -2,6 +2,8 @@
 
 A local [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) server for [FamilySearch](https://www.familysearch.org). Gives AI assistants access to your Family Tree (people, pedigrees, sources, memories, notes, change history, and how you're related to anyone), FamilySearch's research aids (record hints and data-quality checks), and its historical records (indexed records, full-text document search, record collections, and the library catalog).
 
+> This is a personal fork of [JonathanReiss15/familysearch-mcp](https://github.com/JonathanReiss15/familysearch-mcp). It has no support promise. The expanded tool set is the work of [de6eling](https://github.com/de6eling) ([PR 3](https://github.com/JonathanReiss15/familysearch-mcp/pull/3)).
+
 ## Features
 
 - **Family Tree** — search people; full person view with facts and immediate family; ancestors (up to 8 generations) and descendants (up to 4) in a single call
@@ -27,7 +29,7 @@ FamilySearch does not approve direct API access for most personal projects. This
 ### 1. Clone and build
 
 ```bash
-git clone https://github.com/JonathanReiss15/familysearch-mcp.git
+git clone https://github.com/kovaxur/familysearch-mcp.git
 cd familysearch-mcp
 npm install
 npm run build

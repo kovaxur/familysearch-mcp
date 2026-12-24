@@ -173,6 +173,11 @@ async function main() {
   let signedInPage;
   let startingPersonId = null;
   while (Date.now() < deadline && !signedInPage) {
+    if (context.pages().length === 0) {
+      console.error('The browser window was closed before the login was detected.');
+      await context.close();
+      process.exit(1);
+    }
     for (const candidate of context.pages()) {
       startingPersonId = await checkSignedIn(candidate);
       if (startingPersonId !== null) {
